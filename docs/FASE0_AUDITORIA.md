@@ -157,3 +157,15 @@ Errores:        —
 Pendientes:     Ejecución física
 Estado:         PENDING DEVICE TEST
 ```
+
+## Resultados del teléfono real (20/12/2026, v0.1)
+
+Observado por el usuario en su teléfono con el visor VR Shinecon (captura del menú):
+
+- `ArCoreApk.checkAvailability` = **UNSUPPORTED_DEVICE_NOT_CAPABLE**. Google no certifica este teléfono para ARCore. Por eso **6DoF con ARCore (Modos B y C) NO es posible en este teléfono**. Estado: NOT IMPLEMENTABLE ON THIS DEVICE.
+- Algunos botones cerraban la app y otros dejaban la pantalla en negro. Todavía no se sabe la causa exacta, porque la v0.1 no guardaba registro.
+
+Cambios en la v0.2 por estos resultados:
+- Los Modos B y C se bloquean si ARCore no es compatible. Antes se intentaban igual.
+- Se guarda un registro de sesión (`registro_actual.txt` / `registro_anterior.txt`) y el motivo del último cierre según Android (ApplicationExitInfo). Ambos se comparten desde el menú.
+- Nuevo «Modo A + cámara»: passthrough 3DoF con WebCamTexture, con el FOV leído de Camera2. Estado: PROTOTYPE, PENDING DEVICE TEST.
