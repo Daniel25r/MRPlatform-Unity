@@ -50,7 +50,7 @@ namespace MRP.Runtime
             Label(m_Home.transform, "MR PLATFORM · Fase 0 — prueba de viabilidad en tu teléfono", new Vector2(0, 470), 46, FontStyle.Bold, new Vector2(1800, 70));
             Label(m_Home.transform, "Mete el teléfono en el visor después de elegir. Dentro: mira un botón 1 s o toca la pantalla para pulsarlo.", new Vector2(0, 405), 28, FontStyle.Normal, new Vector2(1800, 50));
             var big = new Vector2(860, 120);
-            Button(m_Home.transform, "Modo A · Cardboard (VR)\n3DoF · mundo virtual con las lentes de tu visor", new Vector2(-470, 250), () => App.StartMode(AppMode.A), big);
+            Button(m_Home.transform, "Modo A · PRESENCE LAB (VR)\n3DoF · casa virtual a escala real con las lentes de tu visor", new Vector2(-470, 250), () => App.StartMode(AppMode.A), big);
             Button(m_Home.transform, "Modo A + cámara (NUEVO)\nver tu habitación real dentro del visor · 3DoF", new Vector2(470, 250), () => App.StartMode(AppMode.P), big);
             m_BtnB = Button(m_Home.transform, "Modo B · ARCore 6DoF\nestéreo propio con el mismo modelo de lente", new Vector2(-470, 110), () => App.StartMode(AppMode.B), big);
             m_BtnC = Button(m_Home.transform, "Modo C · Cardboard + ARCore (experimental)\ninvestiga si ambos proveedores conviven", new Vector2(470, 110), () => App.StartMode(AppMode.C), big);

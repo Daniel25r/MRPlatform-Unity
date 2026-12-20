@@ -13,8 +13,9 @@ namespace MRP.Runtime
         public bool Enabled = true;
         public float StepLength = 0.6f;
         public float Threshold = 1.6f;   // m/s² de aceleración lineal para contar un paso
-        // Límites del cuarto virtual (WorldBuilder: 6 × 8 m centrado en el origen) menos un margen.
-        public Vector2 Min = new Vector2(-2.7f, -3.7f), Max = new Vector2(2.7f, 3.7f);
+        // Límite exterior de seguridad (salón + pasillo + estudio). Las paredes las paran las colisiones.
+        public Vector2 Min = new Vector2(-9.0f, -3.8f), Max = new Vector2(2.8f, 5.9f);
+        const float BodyRadius = 0.22f;
 
         public int Steps { get; private set; }
         /// <summary>true mientras se está desplazando (para la viñeta de confort).</summary>
@@ -46,11 +47,24 @@ namespace MRP.Runtime
             {
                 Vector3 d = Vector3.MoveTowards(Vector3.zero, m_Pending, StepLength / 0.35f * Time.deltaTime);
                 m_Pending -= d;
+                if (Blocked(d)) { m_Pending = Vector3.zero; d = Vector3.zero; }
                 var p = TrackingSpace.position + d;
                 p.x = Mathf.Clamp(p.x, Min.x, Max.x); p.z = Mathf.Clamp(p.z, Min.y, Max.y);
                 TrackingSpace.position = p;
                 m_MoveEnd = Time.unscaledTime;
             }
+        }
+
+        /// <summary>¿Choca el cuerpo (cápsula de 0.3 m a la altura de la cabeza) con paredes o muebles?</summary>
+        bool Blocked(Vector3 delta)
+        {
+            float dist = delta.magnitude;
+            if (dist < 1e-5f) return false;
+            Vector3 head = Head.position;
+            Vector3 feet = new Vector3(head.x, 0.35f, head.z); // por encima del suelo y de las alfombras
+            Vector3 top = new Vector3(head.x, head.y - 0.1f, head.z);
+            int mask = ~(1 << UI3D.GazeLayer);
+            return Physics.CapsuleCast(feet, top, BodyRadius, delta / dist, dist + 0.05f, mask, QueryTriggerInteraction.Ignore);
         }
 
         void OnStep(float now)

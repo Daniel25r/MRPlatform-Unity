@@ -1,7 +1,9 @@
-// MR PLATFORM — IMMERSIVE WORLD TEST
-// Habitación de 6 × 8 × 2.8 m a escala real (1 unidad = 1 m) con geometría 3D de verdad:
-// paredes con grosor, ventanas con paisaje exterior en 3D, puerta abierta a un pasillo de 6 m,
-// muebles, objetos de referencia a 0.6–4 m, luz solar con sombras, lámparas y sonido espacial.
+// MR PLATFORM — PRESENCE LAB
+// Salón de 6 × 8 × 2.8 m + pasillo de 6 m + estudio de 3.6 × 3.8 m, a escala real (1 unidad = 1 m),
+// con geometría 3D de verdad: paredes con grosor y colisión (no se atraviesan al caminar en el sitio),
+// ventanas con paisaje exterior en 3D, puertas, muebles, objetos a 0.5 m–400 m, luz solar con sombras,
+// lámparas, sonido espacial y una rosa de orientación en el suelo para comprobar que el mundo no se
+// mueve al girar la cabeza.
 // El usuario empieza en (0, altura de ojos, 0) mirando a +Z (las ventanas).
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -20,7 +22,7 @@ namespace MRP.Runtime
 
         public void Build()
         {
-            m_Root = new GameObject("MR PLATFORM — IMMERSIVE WORLD TEST").transform;
+            m_Root = new GameObject("MR PLATFORM — PRESENCE LAB").transform;
             m_Root.SetParent(transform, false);
 
             var floorTex = Tex.WoodFloor();
@@ -75,7 +77,10 @@ namespace MRP.Runtime
             Box("Pasillo_Suelo", new Vector3(-6.1f, -0.05f, 1.5f), new Vector3(6f, 0.1f, 1.2f), mFloor);
             Box("Pasillo_Techo", new Vector3(-6.1f, 2.45f, 1.5f), new Vector3(6f, 0.1f, 1.2f), mCeil);
             Box("Pasillo_ParedA", new Vector3(-6.1f, 1.2f, 0.85f), new Vector3(6f, 2.4f, 0.1f), mWall);
-            Box("Pasillo_ParedB", new Vector3(-6.1f, 1.2f, 2.15f), new Vector3(6f, 2.4f, 0.1f), mWall);
+            // Pared B del pasillo con la puerta del estudio (x ∈ [-8.3, -7.4], 2.1 m de alto)
+            Box("Pasillo_ParedB_A", new Vector3(-8.7f, 1.2f, 2.15f), new Vector3(0.8f, 2.4f, 0.1f), mWall);
+            Box("Pasillo_ParedB_B", new Vector3(-5.25f, 1.2f, 2.15f), new Vector3(4.3f, 2.4f, 0.1f), mWall);
+            Box("Pasillo_ParedB_Dintel", new Vector3(-7.85f, 2.25f, 2.15f), new Vector3(0.9f, 0.3f, 0.1f), mWall);
             Box("Pasillo_Fondo", new Vector3(-9.15f, 1.2f, 1.5f), new Vector3(0.1f, 2.4f, 1.4f), mWallAccent);
             Box("Pasillo_Cuadro", new Vector3(-9.08f, 1.5f, 1.5f), new Vector3(0.03f, 0.6f, 0.8f), Mats.Lit("cuadro", Color.white, Tex.Painting(), 0.2f));
             PointLight("LuzPasillo", new Vector3(-7.5f, 2.3f, 1.5f), new Color(1f, 0.85f, 0.65f), 1.1f, 5f);
@@ -190,10 +195,96 @@ namespace MRP.Runtime
             Cylinder("Cable", new Vector3(0, H - 0.05f, 0.5f), 0.005f, 0.05f, Mats.Lit("negro", Color.black));
             PointLight("LuzTecho", new Vector3(0, H - 0.35f, 0.5f), new Color(1f, 0.92f, 0.8f), 1.3f, 7f);
 
+            BuildStudy(mFloor, mWall, mWallAccent, mCeil, mTrim, mWood, mDarkWood);
+            BuildCompass();
             BuildOutdoors();
             BuildLighting();
             gameObject.AddComponent<AmbientAudio>().Build(new Vector3(-W / 2 + 0.05f, 2.05f, -1.5f), new Vector3(1.4f, 2.2f, 9f), new Vector3(-8.5f, 1.5f, 1.5f));
-            Debug.Log("[MRP] Mundo IMMERSIVE WORLD TEST construido");
+            Debug.Log("[MRP] Mundo PRESENCE LAB construido");
+        }
+
+        /// <summary>Segundo cuarto: estudio al fondo del pasillo (x ∈ [-9.1, -5.5], z ∈ [2.2, 6.0]).</summary>
+        void BuildStudy(Material mFloor, Material mWall, Material mAccent, Material mCeil, Material mTrim, Material mWood, Material mDark)
+        {
+            const float x0 = -9.1f, x1 = -5.5f, z0 = 2.2f, z1 = 6.0f, h = 2.6f, t = 0.12f;
+            float cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
+            Box("Estudio_Suelo", new Vector3(cx, -0.05f, cz), new Vector3(w, 0.1f, d), mFloor);
+            Box("Estudio_Techo", new Vector3(cx, h + 0.05f, cz), new Vector3(w, 0.1f, d), mCeil);
+            Box("Estudio_ParedOeste", new Vector3(x0 - t / 2, h / 2, cz), new Vector3(t, h, d + 0.1f), mWall);
+            Box("Estudio_ParedEste", new Vector3(x1 + t / 2, h / 2, cz), new Vector3(t, h, d + 0.1f), mWall);
+            Box("Estudio_FranjaSur", new Vector3(cx, 2.5f, 2.15f), new Vector3(w, 0.2f, 0.1f), mWall); // sobre la pared del pasillo (2.4 → 2.6 m)
+            // Pared norte con ventana de 1.2 × 1.3 m (alféizar a 0.9 m) centrada en x = -7.3
+            float zN = z1 + t / 2, wx = -7.3f;
+            Box("Estudio_Norte_Baja", new Vector3(cx, 0.45f, zN), new Vector3(w + 2 * t, 0.9f, t), mAccent);
+            Box("Estudio_Norte_Alta", new Vector3(cx, (2.2f + h) / 2, zN), new Vector3(w + 2 * t, h - 2.2f, t), mAccent);
+            Box("Estudio_Norte_Izq", new Vector3((x0 - t + wx - 0.6f) / 2, 1.55f, zN), new Vector3(wx - 0.6f - (x0 - t), 1.3f, t), mAccent);
+            Box("Estudio_Norte_Der", new Vector3((wx + 0.6f + x1 + t) / 2, 1.55f, zN), new Vector3(x1 + t - (wx + 0.6f), 1.3f, t), mAccent);
+            WindowFrame(new Vector3(wx, 1.55f, zN), mTrim);
+            // Marco de la puerta (lado estudio)
+            Box("Estudio_MarcoA", new Vector3(-8.32f, 1.05f, 2.22f), new Vector3(0.06f, 2.1f, 0.04f), mTrim);
+            Box("Estudio_MarcoB", new Vector3(-7.38f, 1.05f, 2.22f), new Vector3(0.06f, 2.1f, 0.04f), mTrim);
+            Box("Estudio_MarcoArriba", new Vector3(-7.85f, 2.13f, 2.22f), new Vector3(1.0f, 0.06f, 0.04f), mTrim);
+
+            // Escritorio bajo la ventana con monitor, teclado y lámpara
+            Vector3 desk = new Vector3(-7.3f, 0, 5.55f);
+            Box("Escritorio", desk + new Vector3(0, 0.74f, 0), new Vector3(1.4f, 0.04f, 0.65f), mWood);
+            foreach (var sx in new[] { -0.65f, 0.65f })
+                Box("Escritorio_Lateral", desk + new Vector3(sx, 0.36f, 0), new Vector3(0.04f, 0.72f, 0.6f), mWood);
+            var black = Mats.Lit("plasticoNegro", new Color(0.06f, 0.06f, 0.07f), null, 0.6f);
+            Box("Monitor_Pie", desk + new Vector3(0, 0.83f, 0.12f), new Vector3(0.06f, 0.14f, 0.06f), black);
+            Box("Monitor", desk + new Vector3(0, 1.08f, 0.12f), new Vector3(0.62f, 0.37f, 0.03f), black);
+            Box("Monitor_Pantalla", desk + new Vector3(0, 1.08f, 0.104f), new Vector3(0.58f, 0.33f, 0.002f),
+                Mats.Emissive("pantallaMonitor", new Color(0.1f, 0.2f, 0.35f), new Color(0.25f, 0.5f, 0.9f)));
+            Box("Teclado", desk + new Vector3(0, 0.77f, -0.12f), new Vector3(0.44f, 0.02f, 0.14f), black);
+            Cylinder("Lampara_Escritorio", desk + new Vector3(0.5f, 0.76f, 0.15f), 0.008f, 0.4f, black);
+            Cylinder("Lampara_Escritorio_Pantalla", desk + new Vector3(0.5f, 1.12f, 0.15f), 0.09f, 0.1f,
+                Mats.Emissive("pantallaLamp", new Color(1f, 0.95f, 0.85f), new Color(1.2f, 0.9f, 0.6f)), 0.04f);
+            PointLight("LuzEscritorio", desk + new Vector3(0.5f, 1.05f, 0.1f), new Color(1f, 0.85f, 0.65f), 0.8f, 2.5f);
+            Chair(desk + new Vector3(0, 0, -0.6f), 0, mDark);
+            // Butaca, estantería baja, alfombra y planta
+            var fabric = Mats.Lit("telaVerde", Color.white, Tex.Fabric(new Color(0.3f, 0.42f, 0.36f), new Color(0.22f, 0.32f, 0.27f), "TelaVerde"), 0.05f, 0, 3f);
+            Box("Butaca_Base", new Vector3(-8.55f, 0.22f, 3.2f), new Vector3(0.8f, 0.44f, 0.8f), fabric);
+            Box("Butaca_Respaldo", new Vector3(-8.88f, 0.65f, 3.2f), new Vector3(0.16f, 0.6f, 0.8f), fabric);
+            Box("Estanteria_Baja", new Vector3(-5.75f, 0.45f, 3.6f), new Vector3(0.35f, 0.9f, 1.4f), mDark);
+            for (int i = 0; i < 6; i++)
+                Box("Libro", new Vector3(-5.8f, 0.92f + 0.11f, 3.1f + i * 0.08f), new Vector3(0.22f, 0.22f + (i % 3) * 0.03f, 0.05f),
+                    Mats.Lit("libE" + i, Color.HSVToRGB(i / 6f, 0.5f, 0.55f), null, 0.25f));
+            Box("Alfombra_Estudio", new Vector3(-7.4f, 0.005f, 4.0f), new Vector3(1.8f, 0.01f, 1.4f), Mats.Lit("alfombra", Color.white, Tex.Rug(), 0.05f));
+            Cylinder("Maceta_Estudio", new Vector3(-8.75f, 0, 5.65f), 0.16f, 0.35f, Mats.Lit("barro", new Color(0.6f, 0.3f, 0.18f), null, 0.2f), 0.2f);
+            var leaf = Mats.Lit("hoja", new Color(0.18f, 0.45f, 0.15f), null, 0.4f);
+            for (int i = 0; i < 5; i++)
+            {
+                var l = Sphere("Hoja", new Vector3(-8.75f + Mathf.Cos(i * 1.3f) * 0.12f, 0.55f + (i % 3) * 0.15f, 5.65f + Mathf.Sin(i * 1.3f) * 0.12f), 0.24f, leaf);
+                l.localScale = new Vector3(0.24f, 0.36f, 0.18f); l.localRotation = Quaternion.Euler(i * 25, i * 60, 0);
+            }
+            Box("Cuadro_Estudio", new Vector3(-5.52f, 1.6f, 4.9f), new Vector3(0.03f, 0.5f, 0.7f), Mats.Lit("cuadro", Color.white, Tex.Painting(), 0.2f));
+            Cylinder("Lampara_Techo_Estudio", new Vector3(cx, h - 0.2f, cz), 0.2f, 0.16f, Mats.Emissive("lampTecho", new Color(1, 0.97f, 0.9f), new Color(1.4f, 1.2f, 0.9f)), 0.07f);
+            PointLight("LuzTechoEstudio", new Vector3(cx, h - 0.3f, cz), new Color(1f, 0.92f, 0.8f), 1.1f, 5.5f);
+        }
+
+        /// <summary>
+        /// Rosa de orientación en el suelo alrededor del punto de inicio (radio 0.45 m): 12 marcas y N/E/S/O.
+        /// Sirve para comprobar en el visor que el mundo se queda quieto al girar la cabeza.
+        /// </summary>
+        void BuildCompass()
+        {
+            var mark = Mats.Lit("rosaMarca", new Color(0.12f, 0.12f, 0.14f), null, 0.3f);
+            var north = Mats.Lit("rosaNorte", new Color(0.85f, 0.15f, 0.12f), null, 0.3f);
+            for (int i = 0; i < 12; i++)
+            {
+                float a = i * 30f;
+                var m = Box("Rosa_Marca", Vector3.zero, new Vector3(0.015f, 0.004f, i % 3 == 0 ? 0.12f : 0.06f), i == 0 ? north : mark);
+                Vector3 dir = Quaternion.Euler(0, a, 0) * Vector3.forward;
+                m.localPosition = dir * 0.45f + new Vector3(0, 0.012f, 0);
+                m.localRotation = Quaternion.Euler(0, a, 0);
+            }
+            string[] names = { "N", "E", "S", "O" };
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 dir = Quaternion.Euler(0, i * 90f, 0) * Vector3.forward;
+                var t = UI3D.Text(m_Root, names[i], dir * 0.62f + new Vector3(0, 0.013f, 0), 0.09f, i == 0 ? new Color(0.85f, 0.15f, 0.12f) : new Color(0.12f, 0.12f, 0.14f));
+                t.transform.localRotation = Quaternion.Euler(90, i * 90f, 0);
+            }
         }
 
         void WindowFrame(Vector3 c, Material trim)
@@ -352,6 +443,8 @@ namespace MRP.Runtime
             go.AddComponent<MeshFilter>().sharedMesh = MeshGen.Box(size);
             var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = m;
             go.isStatic = parent == null;
+            // Colisión real: al caminar en el sitio no se atraviesan paredes ni muebles.
+            go.AddComponent<BoxCollider>().size = size;
             return go.transform;
         }
 
