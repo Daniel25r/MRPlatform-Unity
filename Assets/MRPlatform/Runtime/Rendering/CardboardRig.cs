@@ -64,6 +64,8 @@ namespace MRP.Runtime
                     Walk = gameObject.AddComponent<WalkInPlace>();
                     Walk.Sensors = m_Sensors; Walk.Head = go.transform; Walk.TrackingSpace = TrackingSpace;
                     Walk.Enabled = Settings.WalkInPlace;
+                    var vig = gameObject.AddComponent<ComfortVignette>();
+                    vig.Head = go.transform; var w = Walk; vig.IsMoving = () => w != null && w.Moving;
                 }
                 Application.onBeforeRender += ApplyPhonePose;
             }

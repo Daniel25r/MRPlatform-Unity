@@ -17,6 +17,9 @@ namespace MRP.Runtime
         public Vector2 Min = new Vector2(-2.7f, -3.7f), Max = new Vector2(2.7f, 3.7f);
 
         public int Steps { get; private set; }
+        /// <summary>true mientras se está desplazando (para la viñeta de confort).</summary>
+        public bool Moving => m_Pending.sqrMagnitude > 1e-6f || Time.unscaledTime - m_MoveEnd < 0.25f;
+        float m_MoveEnd = -10;
         float m_LastStep = -10, m_PrevStep = -10, m_Smoothed, m_Peak;
         bool m_Above;
         Vector3 m_Pending;
@@ -46,6 +49,7 @@ namespace MRP.Runtime
                 var p = TrackingSpace.position + d;
                 p.x = Mathf.Clamp(p.x, Min.x, Max.x); p.z = Mathf.Clamp(p.z, Min.y, Max.y);
                 TrackingSpace.position = p;
+                m_MoveEnd = Time.unscaledTime;
             }
         }
 

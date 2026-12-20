@@ -24,7 +24,7 @@ namespace MRP.Runtime
         /// <summary>Sombras del sol (luz direccional del mundo).</summary>
         public static bool Shadows { get => I("shadows", 1) == 1; set => SI("shadows", value ? 1 : 0); }
         /// <summary>Altura de los ojos al recentrar (m). Supuesto ajustable: el teléfono no mide la altura del suelo en esta fase.</summary>
-        public static bool WalkInPlace { get => I("walkInPlace", 1) == 1; set => SI("walkInPlace", value ? 1 : 0); }
+        public static bool WalkInPlace { get => I("walkInPlace", 0) == 1; set => SI("walkInPlace", value ? 1 : 0); }
         public static float EyeHeight { get => F("eyeHeight", 1.60f); set => SF("eyeHeight", value); }
 
         // ---- Calibración óptica: deltas sobre los parámetros del QR del visor ----
