@@ -51,16 +51,21 @@ namespace MRP.Runtime
             go.AddComponent<AudioListener>();
             Head = go.transform;
 
+            // Giro de cabeza (3DoF). En el teléfono real la cámara NO giraba con TrackedPoseDriver + <XRHMD>,
+            // así que la orientación la pone este script: la de Cardboard si se comprueba que cambia,
+            // y si no, la del sensor de rotación de Android leído directamente (PhoneSensors).
+            UnityEngine.XR.XRDevice.DisableAutoXRCameraTracking(m_Cam, true);
             if (!m_UseArcore)
             {
-                var tpd = go.AddComponent<TrackedPoseDriver>();
-                tpd.trackingType = TrackedPoseDriver.TrackingType.RotationAndPosition;
-                tpd.updateType = TrackedPoseDriver.UpdateType.UpdateAndBeforeRender;
-                var pos = new InputAction("pos", InputActionType.Value, "<XRHMD>/centerEyePosition", expectedControlType: "Vector3");
-                var rot = new InputAction("rot", InputActionType.Value, "<XRHMD>/centerEyeRotation", expectedControlType: "Quaternion");
-                pos.Enable(); rot.Enable();
-                tpd.positionInput = new InputActionProperty(pos);
-                tpd.rotationInput = new InputActionProperty(rot);
+                m_Sensors = new PhoneSensors();
+                m_Sensors.Start(true);
+                if (!passthrough) // con la cámara se ve tu cuarto real: ahí no tiene sentido moverse
+                {
+                    Walk = gameObject.AddComponent<WalkInPlace>();
+                    Walk.Sensors = m_Sensors; Walk.Head = go.transform; Walk.TrackingSpace = TrackingSpace;
+                    Walk.Enabled = Settings.WalkInPlace;
+                }
+                Application.onBeforeRender += ApplyPhonePose;
             }
             else Application.onBeforeRender += ApplyArcorePose;
 
@@ -82,7 +87,44 @@ namespace MRP.Runtime
             Api.UpdateScreenParams();
         }
 
-        void LateUpdate() { if (m_UseArcore) ApplyArcorePose(); }
+        // ---------------------------------------------------------- giro 3DoF (Modo A)
+        PhoneSensors m_Sensors;
+        Quaternion m_LastXr = Quaternion.identity;
+        bool m_XrMoves, m_PoseRecentered;
+        float m_XrChecked;
+        public string RotationSource { get; private set; } = "ninguna";
+        public PhoneSensors Sensors => m_Sensors;
+        public WalkInPlace Walk { get; private set; }
+
+        bool TryXrRotation(out Quaternion q)
+        {
+            q = Quaternion.identity;
+            var dev = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.CenterEye);
+            if (!dev.isValid) dev = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head);
+            if (!dev.isValid) return false;
+            if (!dev.TryGetFeatureValue(UnityEngine.XR.CommonUsages.centerEyeRotation, out q) &&
+                !dev.TryGetFeatureValue(UnityEngine.XR.CommonUsages.deviceRotation, out q)) return false;
+            if (Quaternion.Angle(q, m_LastXr) > 0.05f && m_XrChecked > 0) m_XrMoves = true;
+            m_LastXr = q; m_XrChecked += Time.unscaledDeltaTime;
+            return true;
+        }
+
+        void ApplyPhonePose()
+        {
+            if (Head == null) return;
+            bool xr = TryXrRotation(out var qx);
+            if (xr && m_XrMoves) { Head.localRotation = qx; RotationSource = "Cardboard (XR)"; }
+            else if (m_Sensors != null && m_Sensors.TryGetCameraRotation(out var qs)) { Head.localRotation = qs; RotationSource = "sensor Android: " + m_Sensors.RotationSensorName; }
+            else { RotationSource = "NINGUNA (no llegan datos de giro)"; return; }
+            Head.localPosition = Vector3.zero;
+            if (!m_PoseRecentered) { m_PoseRecentered = true; Recenter(); }
+        }
+
+        void LateUpdate()
+        {
+            if (m_UseArcore) ApplyArcorePose();
+            else { m_Sensors?.Tick(Time.unscaledDeltaTime); ApplyPhonePose(); }
+        }
 
         void ApplyArcorePose()
         {
@@ -97,8 +139,12 @@ namespace MRP.Runtime
             if (m_UseArcore) PlaceTrackingSpace(TrackingSpace, Head);
             else
             {
-                Api.Recenter();
-                TrackingSpace.position = new Vector3(0, Settings.EyeHeight, 0);
+                // Gira el espacio para que lo que miras ahora quede al frente (+Z); se conserva la posición
+                // (la del caminar en el sitio, si está activo).
+                Vector3 f = Head.localRotation * Vector3.forward;
+                float yaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
+                TrackingSpace.rotation = Quaternion.Euler(0, -yaw, 0);
+                var p = TrackingSpace.position; p.y = Settings.EyeHeight; TrackingSpace.position = p;
             }
         }
 
@@ -122,7 +168,9 @@ namespace MRP.Runtime
         public override string RenderSummary()
         {
             var p = ViewerParams.Effective();
-            return $"Render y corrección de lentes: SDK Cardboard 1.36.0 · escala de textura {UnityEngine.XR.XRSettings.eyeTextureResolutionScale:F2} " +
+            string rot = m_UseArcore ? "" : $"Giro: {RotationSource}" + (m_Sensors != null ? $" · sensor {m_Sensors.RotationHz:F0} Hz" : "") + "\n" +
+                (Walk != null ? $"Caminar en el sitio: {(Walk.Enabled ? "SÍ" : "no")} · {Walk.Steps} pasos (no es seguimiento real de posición)\n" : "");
+            return rot + $"Render y corrección de lentes: SDK Cardboard 1.36.0 · escala de textura {UnityEngine.XR.XRSettings.eyeTextureResolutionScale:F2} " +
                    $"({UnityEngine.XR.XRSettings.eyeTextureWidth}x{UnityEngine.XR.XRSettings.eyeTextureHeight} por ojo)\nVisor: {p.Model} — {p.Source}" +
                    (m_UseArcore ? "" : "\nPosición: NO hay 6DoF en este modo (solo giro de cabeza)");
         }
@@ -130,6 +178,8 @@ namespace MRP.Runtime
         void OnDestroy()
         {
             if (m_UseArcore) Application.onBeforeRender -= ApplyArcorePose;
+            else Application.onBeforeRender -= ApplyPhonePose;
+            m_Sensors?.Dispose();
         }
     }
 }

@@ -179,8 +179,8 @@ namespace MRP.EditorTools
             PlayerSettings.companyName = "MRPlatform";
             PlayerSettings.productName = "MR Platform Fase 0";
             PlayerSettings.SetApplicationIdentifier(android, AppId);
-            PlayerSettings.bundleVersion = "0.3.0";
-            PlayerSettings.Android.bundleVersionCode = 3;
+            PlayerSettings.bundleVersion = "0.4.0";
+            PlayerSettings.Android.bundleVersionCode = 4;
             PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;

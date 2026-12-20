@@ -76,10 +76,23 @@ namespace MRP.Runtime
             Btn("Prueba", x0 + dx * 2, y, w, ShowTest);
             Btn("Calibrar", x0 + dx * 3, y, w, ShowCalib);
             Btn("Calidad", x0 + dx * 4, y, w, ShowQuality);
+            var walkRig = Rig as CardboardRig;
+            if (walkRig != null && walkRig.Walk != null)
+            {
+                GazeButton wb = null;
+                wb = Btn(WalkLabel(walkRig), x0 + dx * 5, y + 0.075f, w, () =>
+                {
+                    Settings.WalkInPlace = !Settings.WalkInPlace;
+                    walkRig.Walk.Enabled = Settings.WalkInPlace;
+                    wb.SetLabel(WalkLabel(walkRig));
+                });
+            }
             Btn("Panel aquí", x0 + dx * 5, y, w, PlaceWhereLooking);
             Btn("Menú", x0 + dx * 6, y, w, () => App.ReturnToMenu());
             UpdateHud();
         }
+
+        static string WalkLabel(CardboardRig r) => r.Walk.Enabled ? "Caminar: SÍ" : "Caminar: no";
 
         void UpdateHud()
         {

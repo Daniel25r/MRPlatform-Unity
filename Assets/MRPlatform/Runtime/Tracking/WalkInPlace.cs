@@ -1,0 +1,64 @@
+// «Caminar en el sitio»: cada paso que das (el rebote de la cabeza, medido con el acelerómetro lineal
+// del teléfono) te hace avanzar ~0.6 m hacia donde miras. NO es seguimiento real de posición (eso
+// necesita ARCore, y este teléfono no es compatible): no sabe si caminas de lado o hacia atrás, y no
+// detecta dónde estás en tu cuarto. Estado: PROTOTYPE, PENDING DEVICE TEST.
+using UnityEngine;
+
+namespace MRP.Runtime
+{
+    public class WalkInPlace : MonoBehaviour
+    {
+        public PhoneSensors Sensors;
+        public Transform Head, TrackingSpace;
+        public bool Enabled = true;
+        public float StepLength = 0.6f;
+        public float Threshold = 1.6f;   // m/s² de aceleración lineal para contar un paso
+        // Límites del cuarto virtual (WorldBuilder: 6 × 8 m centrado en el origen) menos un margen.
+        public Vector2 Min = new Vector2(-2.7f, -3.7f), Max = new Vector2(2.7f, 3.7f);
+
+        public int Steps { get; private set; }
+        float m_LastStep = -10, m_PrevStep = -10, m_Smoothed, m_Peak;
+        bool m_Above;
+        Vector3 m_Pending;
+
+        void Update()
+        {
+            if (Sensors == null || Head == null || TrackingSpace == null) return;
+            float a = Sensors.LinearAccel.magnitude;
+            m_Smoothed = Mathf.Lerp(m_Smoothed, a, 0.5f);
+            float now = Time.unscaledTime;
+            if (!m_Above && m_Smoothed > Threshold) { m_Above = true; m_Peak = m_Smoothed; }
+            else if (m_Above)
+            {
+                m_Peak = Mathf.Max(m_Peak, m_Smoothed);
+                if (m_Smoothed < Threshold * 0.6f)
+                {
+                    m_Above = false;
+                    if (now - m_LastStep > 0.3f) OnStep(now);
+                }
+            }
+
+            // Avance suave del paso pendiente (≈0.35 s por paso).
+            if (m_Pending.sqrMagnitude > 1e-6f)
+            {
+                Vector3 d = Vector3.MoveTowards(Vector3.zero, m_Pending, StepLength / 0.35f * Time.deltaTime);
+                m_Pending -= d;
+                var p = TrackingSpace.position + d;
+                p.x = Mathf.Clamp(p.x, Min.x, Max.x); p.z = Mathf.Clamp(p.z, Min.y, Max.y);
+                TrackingSpace.position = p;
+            }
+        }
+
+        void OnStep(float now)
+        {
+            // Hacen falta dos pasos seguidos (< 1.3 s) para empezar a moverse: girar la cabeza no camina.
+            bool walking = now - m_LastStep < 1.3f && now - m_PrevStep < 2.6f;
+            m_PrevStep = m_LastStep; m_LastStep = now;
+            if (!Enabled || !walking) return;
+            Vector3 f = Head.forward; f.y = 0;
+            if (f.sqrMagnitude < 1e-4f) return;
+            m_Pending += f.normalized * StepLength;
+            Steps++;
+        }
+    }
+}
