@@ -33,15 +33,25 @@ namespace MRP.EditorTools
             string add = "";
             foreach (var d in Deps)
             {
-                string name = d.Substring(0, d.LastIndexOf(':'));
-                if (!text.Contains(name)) add += $"\n    implementation '{d}'";
+                string name = d.Substring(0, d.LastIndexOf(':') + 1); // «grupo:artefacto:»
+                bool present = false;
+                foreach (var line in text.Split('\n'))
+                {
+                    string t = line.Trim();
+                    if (t.StartsWith("//") || !t.Contains(name)) continue;
+                    present = true;
+                    Debug.Log("[MRP] Dependencia ya presente en build.gradle: " + t);
+                }
+                if (!present) add += $"\n    implementation '{d}'";
             }
             if (add.Length > 0)
             {
                 text = text.Insert(m.Index + m.Length, add);
                 File.WriteAllText(gradle, text);
             }
-            Debug.Log("[MRP] Dependencias de Cardboard en unityLibrary/build.gradle:" + (add.Length > 0 ? add : " ya estaban"));
+            Debug.Log("[MRP] Dependencias de Cardboard añadidas a unityLibrary/build.gradle:" + (add.Length > 0 ? add : " ninguna (ya estaban)"));
+            var block = Regex.Match(File.ReadAllText(gradle), @"(?ms)^dependencies\s*\{.*?^\}");
+            Debug.Log("[MRP] Bloque dependencies final:\n" + (block.Success ? block.Value : "(no encontrado)"));
 
             string props = Path.Combine(Path.GetDirectoryName(path.TrimEnd('/', '\\')), "gradle.properties");
             string p = File.Exists(props) ? File.ReadAllText(props) : "";
