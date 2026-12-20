@@ -1,6 +1,8 @@
 # Compila el APK de MR Platform en los servidores de GitHub (GameCI + Unity en Docker).
-# Requiere tres secrets del repositorio: UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD.
-# Cómo obtenerlos: docs/GITHUB_APK.md
+# Requiere dos secrets del repositorio: UNITY_EMAIL y UNITY_PASSWORD (cuenta Unity Personal).
+# Se activa con el método «personal» de GameCI (cuenta Unity), no con un archivo .ulf:
+# Unity ya no permite activar licencias Personal con .ulf en otras máquinas.
+# Guía: docs/GITHUB_APK.md
 name: Compilar APK
 
 on:
@@ -23,12 +25,11 @@ jobs:
     steps:
       - name: Comprobar que existen los secrets de Unity
         env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         run: |
           missing=""
-          for v in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD; do
+          for v in UNITY_EMAIL UNITY_PASSWORD; do
             if [ -z "${!v}" ]; then missing="$missing $v"; fi
           done
           if [ -n "$missing" ]; then
@@ -57,7 +58,6 @@ jobs:
       - name: Configurar proyecto (Unity)
         uses: game-ci/unity-builder@v6
         env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
@@ -71,7 +71,6 @@ jobs:
       - name: Compilar APK (Unity)
         uses: game-ci/unity-builder@v6
         env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
