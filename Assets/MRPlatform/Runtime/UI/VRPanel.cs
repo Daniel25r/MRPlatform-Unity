@@ -70,13 +70,14 @@ namespace MRP.Runtime
             ClearContent();
             m_Title.text = Rig.ModeName;
             float y = -Size.y / 2 + 0.05f;
-            float w = 0.155f, x0 = -Size.x / 2 + 0.03f + w / 2, dx = w + 0.01f;
-            Btn("Recentrar", x0, y, w, () => Rig.Recenter());
-            Btn("Prueba guiada", x0 + dx, y, w, ShowTest);
-            Btn("Calibrar lentes", x0 + dx * 2, y, w, ShowCalib);
-            Btn("Calidad", x0 + dx * 3, y, w, ShowQuality);
-            Btn("Panel aquí", x0 + dx * 4, y, w, PlaceWhereLooking);
-            Btn("Menú", x0 + dx * 5, y, w, () => App.ReturnToMenu());
+            float w = 0.13f, x0 = -Size.x / 2 + 0.025f + w / 2, dx = w + 0.007f;
+            Btn("JUGAR", x0, y, w, () => App.LaunchGame());
+            Btn("Recentrar", x0 + dx, y, w, () => Rig.Recenter());
+            Btn("Prueba", x0 + dx * 2, y, w, ShowTest);
+            Btn("Calibrar", x0 + dx * 3, y, w, ShowCalib);
+            Btn("Calidad", x0 + dx * 4, y, w, ShowQuality);
+            Btn("Panel aquí", x0 + dx * 5, y, w, PlaceWhereLooking);
+            Btn("Menú", x0 + dx * 6, y, w, () => App.ReturnToMenu());
             UpdateHud();
         }
 

@@ -56,8 +56,10 @@ namespace MRP.Runtime
             m_BtnC = Button(m_Home.transform, "Modo C · Cardboard + ARCore (experimental)\ninvestiga si ambos proveedores conviven", new Vector2(470, 110), () => App.StartMode(AppMode.C), big);
             Button(m_Home.transform, "Informe del teléfono\ncapacidades medidas", new Vector2(-470, -30), ShowReport, big);
             Button(m_Home.transform, "Compartir resultados y registro\n(mándamelo por WhatsApp o correo)", new Vector2(470, -30), ShareLatest, big);
-            Button(m_Home.transform, "Salir", new Vector2(0, -150), () => { Debug.Log("[MRP] Botón: Salir"); Application.Quit(); }, new Vector2(500, 90));
-            m_Status = Label(m_Home.transform, "", new Vector2(0, -360), 24, FontStyle.Normal, new Vector2(1800, 300));
+            Button(m_Home.transform, "JUGAR: Globos (VR)", new Vector2(-470, -160), () => App.StartGame(false), new Vector2(860, 100));
+            Button(m_Home.transform, "JUGAR: Globos en tu cuarto (cámara)", new Vector2(470, -160), () => App.StartGame(true), new Vector2(860, 100));
+            Button(m_Home.transform, "Salir", new Vector2(0, -265), () => { Debug.Log("[MRP] Botón: Salir"); Application.Quit(); }, new Vector2(400, 80));
+            m_Status = Label(m_Home.transform, "", new Vector2(0, -430), 22, FontStyle.Normal, new Vector2(1800, 220));
             m_Status.alignment = TextAnchor.UpperLeft;
 
             m_Report = Panel(cgo.transform, "Informe");

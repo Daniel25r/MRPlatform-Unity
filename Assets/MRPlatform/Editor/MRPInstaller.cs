@@ -179,11 +179,12 @@ namespace MRP.EditorTools
             PlayerSettings.companyName = "MRPlatform";
             PlayerSettings.productName = "MR Platform Fase 0";
             PlayerSettings.SetApplicationIdentifier(android, AppId);
-            PlayerSettings.bundleVersion = "0.2.0";
-            PlayerSettings.Android.bundleVersionCode = 2;
+            PlayerSettings.bundleVersion = "0.3.0";
+            PlayerSettings.Android.bundleVersionCode = 3;
             PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
+            SetEntryPointActivity(log);
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3 });
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
@@ -256,6 +257,24 @@ namespace MRP.EditorTools
             setup?.Invoke(m);
             EditorUtility.SetDirty(m);
             return m;
+        }
+
+        /// <summary>
+        /// El SDK de Cardboard obtiene la actividad con UnityPlayer.currentActivity (Runtime/XRLoader.cs).
+        /// Se usa la entrada clásica «Activity» en lugar de GameActivity (Unity 6 la trae por defecto).
+        /// Por reflexión para no depender del nombre exacto de la API en cada versión del editor.
+        /// </summary>
+        static void SetEntryPointActivity(StringBuilder log)
+        {
+            var prop = typeof(PlayerSettings.Android).GetProperty("applicationEntry", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            if (prop == null) { log.AppendLine("• applicationEntry no existe en este editor (sin GameActivity)"); return; }
+            try
+            {
+                var value = System.Enum.Parse(prop.PropertyType, "Activity");
+                prop.SetValue(null, value);
+                log.AppendLine("✔ Punto de entrada Android: " + prop.GetValue(null));
+            }
+            catch (System.Exception e) { log.AppendLine("• No se pudo fijar applicationEntry=Activity: " + e.Message); }
         }
 
         static void CreateResources(StringBuilder log)

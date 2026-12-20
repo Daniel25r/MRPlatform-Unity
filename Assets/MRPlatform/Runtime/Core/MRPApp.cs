@@ -32,6 +32,8 @@ namespace MRP.Runtime
         HeadTracking m_Tracking;
         ArcoreSession m_Arcore;
         Passthrough m_Pass;
+        BalloonGame m_Game;
+        bool m_PendingGame;
         GameObject m_ModeRoot;
         bool m_Busy;
         float m_TouchStart = -1;
@@ -66,6 +68,25 @@ namespace MRP.Runtime
 
         /// <summary>ARCore solo se intenta si el propio Google dice que este teléfono lo soporta.</summary>
         public static bool ArcoreUsable => DeviceReport.ArCoreState != null && DeviceReport.ArCoreState.StartsWith("SUPPORTED");
+
+        /// <summary>Desde el menú 2D: entra al Modo A (o A + cámara) y empieza el juego directamente.</summary>
+        public void StartGame(bool withCamera)
+        {
+            if (m_Busy || Mode != AppMode.Menu) return;
+            m_PendingGame = true;
+            StartMode(withCamera ? AppMode.P : AppMode.A);
+        }
+
+        /// <summary>Empieza (o reinicia) el juego de globos dentro del modo actual.</summary>
+        public void LaunchGame()
+        {
+            if (Mode == AppMode.Menu || m_Rig == null || m_ModeRoot == null) return;
+            if (m_Game != null) Destroy(m_Game);
+            m_Game = m_ModeRoot.AddComponent<BalloonGame>();
+            m_Game.Head = m_Rig.Head;
+            m_Game.Closed = () => { if (m_Game != null) Destroy(m_Game); m_Game = null; if (m_Panel != null) m_Panel.gameObject.SetActive(true); };
+            if (m_Panel != null) m_Panel.gameObject.SetActive(false); // el panel no estorba mientras juegas
+        }
 
         public void StartMode(AppMode mode)
         {
@@ -147,6 +168,7 @@ namespace MRP.Runtime
             {
                 Debug.LogError("[MRP] No se pudo iniciar el modo " + mode + ": " + error);
                 Cleanup();
+                m_PendingGame = false;
                 m_Menu.Show($"Modo {mode}: {error}");
                 m_Busy = false;
                 yield break;
@@ -165,6 +187,7 @@ namespace MRP.Runtime
             if (m_Pass != null) m_Panel.ExtraInfo = "Passthrough: " + m_Pass.Detail;
             Debug.Log("[MRP] Modo activo: " + m_Rig.ModeName);
             m_Busy = false;
+            if (m_PendingGame) { m_PendingGame = false; LaunchGame(); }
         }
 
         void Update()
@@ -210,7 +233,7 @@ namespace MRP.Runtime
         void Cleanup()
         {
             if (m_ModeRoot != null) DestroyImmediate(m_ModeRoot);
-            m_ModeRoot = null; m_Rig = null; m_Panel = null; m_Gaze = null; m_Tracking = null; m_Arcore = null; m_Pass = null;
+            m_ModeRoot = null; m_Rig = null; m_Panel = null; m_Gaze = null; m_Tracking = null; m_Arcore = null; m_Pass = null; m_Game = null;
             if (m_World != null) m_World.gameObject.SetActive(true);
             XRProviders.Stop();
         }
