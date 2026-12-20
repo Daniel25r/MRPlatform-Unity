@@ -15,6 +15,8 @@ namespace MRP.Runtime
         public VRRig Rig;
         public PerfMonitor Perf;
         public WorldBuilder World;
+        /// <summary>Línea extra para el HUD (p. ej. datos del passthrough).</summary>
+        public string ExtraInfo = "";
 
         Transform m_Content;
         TextMesh m_Title, m_Body;
@@ -81,7 +83,7 @@ namespace MRP.Runtime
         void UpdateHud()
         {
             if (m_Page != Page.Main) return;
-            m_Body.text = Wrap(Perf.Hud() + "\n" + Rig.RenderSummary(), 84);
+            m_Body.text = Wrap(Perf.Hud() + "\n" + Rig.RenderSummary() + (string.IsNullOrEmpty(ExtraInfo) ? "" : "\n" + ExtraInfo), 84);
         }
 
         void Update()

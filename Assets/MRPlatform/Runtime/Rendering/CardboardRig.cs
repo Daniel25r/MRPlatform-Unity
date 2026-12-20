@@ -19,14 +19,18 @@ namespace MRP.Runtime
         bool m_UseArcore, m_Recentered;
         int m_ParamsCount;
 
-        public override string ModeName => m_UseArcore ? "Modo C · Cardboard + ARCore 6DoF (experimental)" : "Modo A · Cardboard 3DoF (lentes oficiales)";
+        public override string ModeName => m_UseArcore ? "Modo C · Cardboard + ARCore 6DoF (experimental)"
+            : m_Passthrough ? "Modo A + cámara · mundo real 3DoF (prototipo)" : "Modo A · Cardboard 3DoF (lentes oficiales)";
         public override bool Has6DoF => m_UseArcore;
         public override bool SupportsLiveCalibration => true; // vía Api.SaveDeviceParams
 
         public event System.Action CloseRequested;
 
-        public void Init(HeadTracking trackingOrNull)
+        bool m_Passthrough;
+
+        public void Init(HeadTracking trackingOrNull, bool passthrough = false)
         {
+            m_Passthrough = passthrough;
             m_Tracking = trackingOrNull;
             m_UseArcore = trackingOrNull != null;
             TrackingSpace = new GameObject("TrackingSpace").transform;
@@ -38,7 +42,8 @@ namespace MRP.Runtime
             go.transform.SetParent(TrackingSpace, false);
             m_Cam = go.AddComponent<Camera>();
             m_Cam.nearClipPlane = 0.03f; m_Cam.farClipPlane = 1500f;
-            m_Cam.clearFlags = CameraClearFlags.Skybox;
+            m_Cam.clearFlags = passthrough ? CameraClearFlags.SolidColor : CameraClearFlags.Skybox;
+            m_Cam.backgroundColor = Color.black;
             // Las capas «solo ojo izquierdo/derecho» son del Modo B; aquí se ocultan ambas.
             m_Cam.cullingMask = ~((1 << StereoRig.LayerLeftOnly) | (1 << StereoRig.LayerRightOnly) | (1 << StereoRig.LayerCompositor));
             var cd = go.AddComponent<UniversalAdditionalCameraData>();

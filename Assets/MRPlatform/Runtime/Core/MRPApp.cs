@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 
 namespace MRP.Runtime
 {
-    public enum AppMode { Menu, A, B, C }
+    public enum AppMode { Menu, A, B, C, P }
 
     public static class MRPBootstrap
     {
@@ -31,6 +31,7 @@ namespace MRP.Runtime
         GazePointer m_Gaze;
         HeadTracking m_Tracking;
         ArcoreSession m_Arcore;
+        Passthrough m_Pass;
         GameObject m_ModeRoot;
         bool m_Busy;
         float m_TouchStart = -1;
@@ -63,29 +64,55 @@ namespace MRP.Runtime
             m_Menu.Show();
         }
 
+        /// <summary>ARCore solo se intenta si el propio Google dice que este teléfono lo soporta.</summary>
+        public static bool ArcoreUsable => DeviceReport.ArCoreState != null && DeviceReport.ArCoreState.StartsWith("SUPPORTED");
+
         public void StartMode(AppMode mode)
         {
+            Debug.Log("[MRP] Botón: modo " + mode);
             if (m_Busy || Mode != AppMode.Menu) return;
+            if ((mode == AppMode.B || mode == AppMode.C) && !ArcoreUsable)
+            {
+                m_Menu.Show($"El Modo {mode} necesita ARCore y Google dice que este teléfono NO es compatible ({DeviceReport.ArCoreState}). No se intenta para no cerrar la app.");
+                return;
+            }
             StartCoroutine(StartModeRoutine(mode));
         }
 
         IEnumerator StartModeRoutine(AppMode mode)
         {
             m_Busy = true;
+            if (mode == AppMode.P)
+            {
+                bool granted = false;
+                yield return Passthrough.EnsureCameraPermission(g => granted = g);
+                if (!granted)
+                {
+                    m_Menu.Show("Sin permiso de cámara no se puede ver el mundo real. Actívalo en Ajustes → Apps → MR Platform → Permisos.");
+                    m_Busy = false;
+                    yield break;
+                }
+            }
             m_Menu.Hide();
             yield return null;
             string error = null;
             m_ModeRoot = new GameObject("Modo_" + mode);
 
-            if (mode == AppMode.A)
+            if (mode == AppMode.A || mode == AppMode.P)
             {
                 if (!XRProviders.StartCardboard()) error = XRProviders.LastError;
                 else
                 {
                     var rig = m_ModeRoot.AddComponent<CardboardRig>();
-                    rig.Init(null);
+                    rig.Init(null, mode == AppMode.P);
                     rig.CloseRequested += ReturnToMenu;
                     m_Rig = rig;
+                    if (mode == AppMode.P)
+                    {
+                        m_Pass = m_ModeRoot.AddComponent<Passthrough>();
+                        if (!m_Pass.Begin(rig.Head)) error = m_Pass.Status;
+                        else m_World.gameObject.SetActive(false); // en passthrough se ve tu habitación, no el mundo virtual
+                    }
                 }
             }
             else
@@ -135,6 +162,7 @@ namespace MRP.Runtime
             m_Panel.transform.SetParent(m_ModeRoot.transform, false);
             m_Panel.App = this; m_Panel.Rig = m_Rig; m_Panel.Perf = m_Perf; m_Panel.World = m_World;
             m_Panel.Build();
+            if (m_Pass != null) m_Panel.ExtraInfo = "Passthrough: " + m_Pass.Detail;
             Debug.Log("[MRP] Modo activo: " + m_Rig.ModeName);
             m_Busy = false;
         }
@@ -142,6 +170,10 @@ namespace MRP.Runtime
         void Update()
         {
             if (Mode == AppMode.Menu || m_Rig == null) return;
+
+            // Botón «atrás» de Android (llega como Escape): salida de emergencia al menú desde cualquier modo.
+            var kb = Keyboard.current;
+            if (kb != null && kb.escapeKey.wasPressedThisFrame) { Debug.Log("[MRP] Botón atrás de Android"); ReturnToMenu(); return; }
 
             if (Mode == AppMode.B)
             {
@@ -178,10 +210,22 @@ namespace MRP.Runtime
         void Cleanup()
         {
             if (m_ModeRoot != null) DestroyImmediate(m_ModeRoot);
-            m_ModeRoot = null; m_Rig = null; m_Panel = null; m_Gaze = null; m_Tracking = null; m_Arcore = null;
+            m_ModeRoot = null; m_Rig = null; m_Panel = null; m_Gaze = null; m_Tracking = null; m_Arcore = null; m_Pass = null;
+            if (m_World != null) m_World.gameObject.SetActive(true);
             XRProviders.Stop();
         }
 
-        void OnApplicationQuit() => XRProviders.Stop();
+        void OnApplicationPause(bool paused)
+        {
+            Debug.Log(paused ? "[MRP] App en segundo plano" : "[MRP] App en primer plano");
+            SessionLog.SetForeground(!paused);
+        }
+
+        void OnApplicationQuit()
+        {
+            Debug.Log("[MRP] Salida normal");
+            XRProviders.Stop();
+            SessionLog.SetForeground(false);
+        }
     }
 }

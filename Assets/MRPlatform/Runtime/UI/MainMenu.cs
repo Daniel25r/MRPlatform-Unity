@@ -17,6 +17,7 @@ namespace MRP.Runtime
         GameObject m_Home, m_Report;
         Text m_Status, m_ReportText;
         string m_LastReport = "";
+        UnityEngine.UI.Button m_BtnB, m_BtnC;
 
         public void Build()
         {
@@ -48,13 +49,15 @@ namespace MRP.Runtime
             m_Home = Panel(cgo.transform, "Inicio");
             Label(m_Home.transform, "MR PLATFORM · Fase 0 — prueba de viabilidad en tu teléfono", new Vector2(0, 470), 46, FontStyle.Bold, new Vector2(1800, 70));
             Label(m_Home.transform, "Mete el teléfono en el visor después de elegir. Dentro: mira un botón 1 s o toca la pantalla para pulsarlo.", new Vector2(0, 405), 28, FontStyle.Normal, new Vector2(1800, 50));
-            Button(m_Home.transform, "Modo A · Cardboard\n3DoF · lentes oficiales con el QR de tu visor", new Vector2(-470, 230), () => App.StartMode(AppMode.A));
-            Button(m_Home.transform, "Modo B · ARCore 6DoF\nestéreo propio con el mismo modelo de lente", new Vector2(470, 230), () => App.StartMode(AppMode.B));
-            Button(m_Home.transform, "Modo C · Cardboard + ARCore (experimental)\ninvestiga si ambos proveedores conviven", new Vector2(-470, 60), () => App.StartMode(AppMode.C));
-            Button(m_Home.transform, "Informe del teléfono\ncapacidades medidas", new Vector2(470, 60), ShowReport);
-            Button(m_Home.transform, "Compartir últimos resultados", new Vector2(-470, -110), ShareLatest);
-            Button(m_Home.transform, "Salir", new Vector2(470, -110), Application.Quit);
-            m_Status = Label(m_Home.transform, "", new Vector2(0, -330), 26, FontStyle.Normal, new Vector2(1800, 260));
+            var big = new Vector2(860, 120);
+            Button(m_Home.transform, "Modo A · Cardboard (VR)\n3DoF · mundo virtual con las lentes de tu visor", new Vector2(-470, 250), () => App.StartMode(AppMode.A), big);
+            Button(m_Home.transform, "Modo A + cámara (NUEVO)\nver tu habitación real dentro del visor · 3DoF", new Vector2(470, 250), () => App.StartMode(AppMode.P), big);
+            m_BtnB = Button(m_Home.transform, "Modo B · ARCore 6DoF\nestéreo propio con el mismo modelo de lente", new Vector2(-470, 110), () => App.StartMode(AppMode.B), big);
+            m_BtnC = Button(m_Home.transform, "Modo C · Cardboard + ARCore (experimental)\ninvestiga si ambos proveedores conviven", new Vector2(470, 110), () => App.StartMode(AppMode.C), big);
+            Button(m_Home.transform, "Informe del teléfono\ncapacidades medidas", new Vector2(-470, -30), ShowReport, big);
+            Button(m_Home.transform, "Compartir resultados y registro\n(mándamelo por WhatsApp o correo)", new Vector2(470, -30), ShareLatest, big);
+            Button(m_Home.transform, "Salir", new Vector2(0, -150), () => { Debug.Log("[MRP] Botón: Salir"); Application.Quit(); }, new Vector2(500, 90));
+            m_Status = Label(m_Home.transform, "", new Vector2(0, -360), 24, FontStyle.Normal, new Vector2(1800, 300));
             m_Status.alignment = TextAnchor.UpperLeft;
 
             m_Report = Panel(cgo.transform, "Informe");
@@ -69,15 +72,43 @@ namespace MRP.Runtime
             gameObject.SetActive(true);
             m_Cam.enabled = true;
             m_Home.SetActive(true); m_Report.SetActive(false);
-            m_Status.text = (string.IsNullOrEmpty(message) ? "" : "AVISO: " + message + "\n\n") +
+            bool ar = MRPApp.ArcoreUsable;
+            SetEnabled(m_BtnB, ar, "Modo B · NO DISPONIBLE\ntu teléfono no es compatible con ARCore");
+            SetEnabled(m_BtnC, ar, "Modo C · NO DISPONIBLE\ntu teléfono no es compatible con ARCore");
+            string crash = "";
+            if (SessionLog.PreviousEndedUnexpectedly && !m_CrashShown)
+            {
+                string why = AndroidBridge.LastExitInfo();
+                crash = "LA VEZ ANTERIOR LA APP SE CERRÓ SOLA" + (why != null ? $": {why}" : "") + ". Pulsa «Compartir resultados y registro» y mándamelo.\n";
+                m_CrashText = crash;
+                m_CrashShown = true;
+            }
+            else crash = m_CrashText;
+            m_Status.text = crash + (string.IsNullOrEmpty(message) ? "" : "AVISO: " + message + "\n") +
                             $"ARCore: {DeviceReport.ArCoreState}\nVisor: {ViewerParams.Effective().Model} — {ViewerParams.Effective().Source}\n{ViewerParams.LoadNote}\n{XRProviders.Describe()}\n" +
                             $"Archivos de resultados: {Application.persistentDataPath}";
+        }
+
+        bool m_CrashShown; string m_CrashText = "";
+
+        readonly System.Collections.Generic.Dictionary<UnityEngine.UI.Button, string> m_Labels = new System.Collections.Generic.Dictionary<UnityEngine.UI.Button, string>();
+
+        void SetEnabled(UnityEngine.UI.Button b, bool on, string offLabel)
+        {
+            if (b == null) return;
+            var t = b.GetComponentInChildren<Text>();
+            if (t == null) return;
+            if (!m_Labels.ContainsKey(b)) m_Labels[b] = t.text;
+            b.interactable = on;
+            t.text = on ? m_Labels[b] : offLabel;
+            t.color = on ? Color.white : new Color(1, 1, 1, 0.5f);
         }
 
         public void Hide() { gameObject.SetActive(false); }
 
         void ShowReport()
         {
+            Debug.Log("[MRP] Botón: Informe del teléfono");
             m_LastReport = DeviceReport.Build();
             m_ReportText.text = m_LastReport + $"\n\nGuardado en: {DeviceReport.LastPath}";
             m_Home.SetActive(false); m_Report.SetActive(true);
@@ -85,10 +116,21 @@ namespace MRP.Runtime
 
         void ShareLatest()
         {
-            var dir = new DirectoryInfo(Application.persistentDataPath);
-            var f = dir.GetFiles("resultados_*.txt").OrderByDescending(x => x.LastWriteTime).FirstOrDefault();
-            if (f == null) { Show("Todavía no hay resultados: haz la «Prueba guiada» dentro de un modo VR."); return; }
-            AndroidBridge.ShareText("MR Platform — resultados Fase 0", File.ReadAllText(f.FullName));
+            Debug.Log("[MRP] Botón: Compartir");
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("MR PLATFORM — resultados y registro");
+            try
+            {
+                var dir = new DirectoryInfo(Application.persistentDataPath);
+                var f = dir.GetFiles("resultados_*.txt").OrderByDescending(x => x.LastWriteTime).FirstOrDefault();
+                sb.AppendLine(f == null ? "(todavía no hay resultados de la prueba guiada)" : File.ReadAllText(f.FullName));
+            }
+            catch (Exception e) { sb.AppendLine("(no se pudieron leer los resultados: " + e.Message + ")"); }
+            string exit = AndroidBridge.LastExitInfo();
+            sb.AppendLine("\n== Último cierre según Android ==\n" + (exit ?? "no disponible"));
+            sb.AppendLine("\n== Registro de la sesión anterior ==\n" + SessionLog.Tail(SessionLog.PreviousPath, 30000));
+            sb.AppendLine("\n== Registro de esta sesión ==\n" + SessionLog.Tail(SessionLog.CurrentPath, 20000));
+            AndroidBridge.ShareText("MR Platform — resultados y registro", sb.ToString());
         }
 
         // ---------------- ayudantes uGUI ----------------
@@ -114,7 +156,7 @@ namespace MRP.Runtime
             return t;
         }
 
-        static void Button(Transform parent, string label, Vector2 pos, Action onClick, Vector2? size = null)
+        static UnityEngine.UI.Button Button(Transform parent, string label, Vector2 pos, Action onClick, Vector2? size = null)
         {
             var go = new GameObject("Boton", typeof(RectTransform));
             go.transform.SetParent(parent, false);
@@ -124,8 +166,13 @@ namespace MRP.Runtime
             img.color = new Color(0.15f, 0.3f, 0.5f);
             var b = go.AddComponent<UnityEngine.UI.Button>();
             b.targetGraphic = img;
-            b.onClick.AddListener(() => onClick());
-            var t = Label(go.transform, label, Vector2.zero, 32, FontStyle.Bold, rt.sizeDelta - new Vector2(20, 10));
+            b.onClick.AddListener(() =>
+            {
+                try { onClick(); }
+                catch (Exception e) { Debug.LogException(e); }
+            });
+            Label(go.transform, label, Vector2.zero, 30, FontStyle.Bold, rt.sizeDelta - new Vector2(20, 10));
+            return b;
         }
 
         static Text Scroll(Transform parent)

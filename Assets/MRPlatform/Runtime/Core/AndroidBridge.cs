@@ -190,6 +190,65 @@ namespace MRP.Runtime
             }, new List<CameraInfo>(), "cameras");
         }
 
+        /// <summary>Último motivo de cierre del proceso según Android (ApplicationExitInfo, API 30+). null si no hay dato.</summary>
+        public static string LastExitInfo() => SdkInt < 30 ? null : Try(() =>
+        {
+            var am = Activity.Call<AndroidJavaObject>("getSystemService", "activity");
+            string pkg = Activity.Call<string>("getPackageName");
+            var list = am.Call<AndroidJavaObject>("getHistoricalProcessExitReasons", pkg, 0, 1);
+            if (list == null || list.Call<int>("size") == 0) return null;
+            var info = list.Call<AndroidJavaObject>("get", 0);
+            int reason = info.Call<int>("getReason");
+            string desc = info.Call<string>("getDescription");
+            long ts = info.Call<long>("getTimestamp");
+            int status = info.Call<int>("getStatus");
+            string[] names = { "UNKNOWN", "EXIT_SELF", "SIGNALED", "LOW_MEMORY", "CRASH (Java)", "CRASH_NATIVE", "ANR",
+                               "INITIALIZATION_FAILURE", "PERMISSION_CHANGE", "EXCESSIVE_RESOURCE_USAGE", "USER_REQUESTED",
+                               "USER_STOPPED", "DEPENDENCY_DIED", "OTHER", "FREEZER", "PACKAGE_STATE_CHANGE", "PACKAGE_UPDATED" };
+            string name = reason >= 0 && reason < names.Length ? names[reason] : reason.ToString();
+            var when = DateTimeOffset.FromUnixTimeMilliseconds(ts).ToLocalTime();
+            return $"{name} (código {reason}, estado {status}) a las {when:HH:mm:ss} del {when:dd/MM}" + (string.IsNullOrEmpty(desc) ? "" : " · " + desc);
+        }, null, "ApplicationExitInfo");
+
+        /// <summary>
+        /// Campo de visión de la primera cámara trasera, calculado con datos de Camera2:
+        /// LENS_INFO_AVAILABLE_FOCAL_LENGTHS y SENSOR_INFO_PHYSICAL_SIZE (ambos obligatorios en Camera2).
+        /// </summary>
+        public static bool BackCameraFov(out float hFovDeg, out float vFovDeg, out string detail)
+        {
+            float h = 0, v = 0; string d = null;
+            bool ok = Try(() =>
+            {
+                var mgr = Activity.Call<AndroidJavaObject>("getSystemService", "camera");
+                var ids = mgr.Call<string[]>("getCameraIdList");
+                using (var cc = new AndroidJavaClass("android.hardware.camera2.CameraCharacteristics"))
+                {
+                    var kFacing = cc.GetStatic<AndroidJavaObject>("LENS_FACING");
+                    var kFocal = cc.GetStatic<AndroidJavaObject>("LENS_INFO_AVAILABLE_FOCAL_LENGTHS");
+                    var kSize = cc.GetStatic<AndroidJavaObject>("SENSOR_INFO_PHYSICAL_SIZE");
+                    foreach (var id in ids)
+                    {
+                        var ch = mgr.Call<AndroidJavaObject>("getCameraCharacteristics", id);
+                        var f = ch.Call<AndroidJavaObject>("get", kFacing);
+                        if (f == null || f.Call<int>("intValue") != 1) continue;
+                        var focals = ch.Call<AndroidJavaObject>("get", kFocal);
+                        var size = ch.Call<AndroidJavaObject>("get", kSize);
+                        if (focals == null || size == null) continue;
+                        float[] fl = AndroidJNIHelper.ConvertFromJNIArray<float[]>(focals.GetRawObject());
+                        if (fl == null || fl.Length == 0 || fl[0] <= 0) continue;
+                        float sw = size.Call<float>("getWidth"), sh = size.Call<float>("getHeight");
+                        h = 2f * Mathf.Atan(sw / (2f * fl[0])) * Mathf.Rad2Deg;
+                        v = 2f * Mathf.Atan(sh / (2f * fl[0])) * Mathf.Rad2Deg;
+                        d = $"cámara {id}: focal {fl[0]:F2} mm, sensor {sw:F2}×{sh:F2} mm → FOV {h:F1}°×{v:F1}° (Camera2)";
+                        return true;
+                    }
+                }
+                return false;
+            }, false, "BackCameraFov");
+            hFovDeg = h; vFovDeg = v; detail = d ?? "Camera2 no dio focal/tamaño del sensor de la cámara trasera";
+            return ok;
+        }
+
         public struct SensorInfo { public string name; public int type; public float maxHz; public string vendor; }
 
         public static List<SensorInfo> Sensors()
