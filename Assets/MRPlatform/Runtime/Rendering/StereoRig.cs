@@ -14,7 +14,11 @@ namespace MRP.Runtime
     {
         public const int LayerLeftOnly = 28, LayerRightOnly = 29, LayerCompositor = 30;
 
-        HeadTracking m_Tracking;
+        public delegate bool PoseSource(out Vector3 position, out Quaternion rotation);
+        PoseSource m_Pose;
+        PhoneSensors m_Sensors;
+        bool m_Phone, m_Passthrough;
+        public string RotationSource { get; private set; } = "ninguna";
         Camera m_Left, m_Right, m_Comp;
         RenderTexture m_RtL, m_RtR;
         MeshFilter m_MeshL, m_MeshR;
@@ -23,13 +27,56 @@ namespace MRP.Runtime
         string m_Info = "";
         bool m_Recentered;
 
-        public override string ModeName => "Modo B · ARCore 6DoF + estéreo propio";
-        public override bool Has6DoF => true;
+        public override string ModeName => !m_Phone ? "Modo B · ARCore 6DoF + estéreo propio"
+            : m_Passthrough ? "Modo A + cámara · mundo real 3DoF (prototipo)" : "Modo A · PRESENCE LAB 3DoF";
+        public override bool Has6DoF => !m_Phone;
+
+        /// <summary>
+        /// Modo A sin plugin de Cardboard: estéreo propio + giro del sensor de Android leído directamente.
+        /// En el teléfono real el plugin no entregaba el giro, cerraba la app al entrar y dejaba la pantalla
+        /// negra al salir; aquí no se inicia ningún proveedor XR.
+        /// </summary>
+        public void InitPhone(bool passthrough)
+        {
+            m_Phone = true; m_Passthrough = passthrough;
+            m_Sensors = new PhoneSensors();
+            if (!m_Sensors.Start(true)) RotationSource = "NINGUNA: no se encontró sensor de rotación";
+            Setup(PhonePose);
+            if (passthrough)
+            {
+                m_Left.clearFlags = m_Right.clearFlags = CameraClearFlags.SolidColor;
+                m_Left.backgroundColor = m_Right.backgroundColor = Color.black;
+            }
+            else
+            {
+                Walk = gameObject.AddComponent<WalkInPlace>();
+                Walk.Sensors = m_Sensors; Walk.Head = Head; Walk.TrackingSpace = TrackingSpace;
+                Walk.Enabled = Settings.WalkInPlace;
+                var vig = gameObject.AddComponent<ComfortVignette>();
+                var w = Walk; vig.Head = Head; vig.IsMoving = () => w != null && w.Moving;
+            }
+        }
+
+        // Modelo de cuello (el mismo concepto que usa Cardboard): los ojos están 7.5 cm por encima y 8 cm por
+        // delante del pivote del cuello, así al girar la cabeza los ojos se desplazan un poco como en la vida
+        // real. NO es 6DoF: no sigue tu posición, solo da el paralaje natural del giro.
+        static readonly Vector3 NeckToEyes = new Vector3(0, 0.075f, 0.08f);
+
+        bool PhonePose(out Vector3 p, out Quaternion q)
+        {
+            p = Vector3.zero;
+            if (m_Sensors == null || !m_Sensors.TryGetCameraRotation(out q)) { q = Quaternion.identity; return false; }
+            RotationSource = "sensor Android: " + m_Sensors.RotationSensorName;
+            p = q * NeckToEyes - NeckToEyes;
+            return true;
+        }
         public override bool SupportsLiveCalibration => true;
 
-        public void Init(HeadTracking tracking)
+        public void Init(HeadTracking tracking) => Setup(tracking.TryGetHeadPose);
+
+        void Setup(PoseSource pose)
         {
-            m_Tracking = tracking;
+            m_Pose = pose;
             TrackingSpace = new GameObject("TrackingSpace").transform;
             TrackingSpace.SetParent(transform, false);
             Head = new GameObject("Head").transform;
@@ -156,23 +203,42 @@ namespace MRP.Runtime
 
         void ApplyPose()
         {
-            if (m_Tracking == null || !m_Tracking.TryGetHeadPose(out var p, out var q)) return;
+            if (m_Pose == null || !m_Pose(out var p, out var q)) return;
             Head.localPosition = p;
             Head.localRotation = q;
             if (!m_Recentered) { m_Recentered = true; Recenter(); }
         }
 
-        void LateUpdate() => ApplyPose();
+        void LateUpdate() { m_Sensors?.Tick(Time.unscaledDeltaTime); ApplyPose(); }
 
-        public override void Recenter() => PlaceTrackingSpace(TrackingSpace, Head);
+        public override void Recenter()
+        {
+            if (!m_Phone) { PlaceTrackingSpace(TrackingSpace, Head); return; }
+            // 3DoF: solo se gira el espacio (lo que miras pasa a ser el frente); la posición se conserva
+            // (la que dejó caminar en el sitio).
+            Vector3 f = Head.localRotation * Vector3.forward;
+            float yaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
+            var pos = TrackingSpace.position;
+            if (!m_Recentered) pos = new Vector3(0, Settings.EyeHeight, 0);
+            pos.y = Settings.EyeHeight;
+            TrackingSpace.rotation = Quaternion.Euler(0, -yaw, 0);
+            TrackingSpace.position = pos;
+        }
 
         public override void ApplyQuality() => Rebuild();
         public override void ApplyCalibration() => Rebuild();
-        public override string RenderSummary() => m_Info;
+        public override string RenderSummary()
+        {
+            if (!m_Phone) return m_Info;
+            return $"Giro: {RotationSource} · {(m_Sensors != null ? m_Sensors.RotationHz : 0):F0} Hz (sin plugin Cardboard)\n" +
+                   (Walk != null ? $"Caminar en el sitio: {(Walk.Enabled ? "SÍ" : "no")} · {Walk.Steps} pasos (no es seguimiento real de posición)\n" : "") +
+                   m_Info;
+        }
 
         void OnDestroy()
         {
             Application.onBeforeRender -= ApplyPose;
+            m_Sensors?.Dispose();
             if (m_RtL != null) { m_RtL.Release(); Destroy(m_RtL); }
             if (m_RtR != null) { m_RtR.Release(); Destroy(m_RtR); }
         }

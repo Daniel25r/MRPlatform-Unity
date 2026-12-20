@@ -96,7 +96,6 @@ namespace MRP.Runtime
         float m_XrChecked;
         public string RotationSource { get; private set; } = "ninguna";
         public PhoneSensors Sensors => m_Sensors;
-        public WalkInPlace Walk { get; private set; }
 
         bool TryXrRotation(out Quaternion q)
         {

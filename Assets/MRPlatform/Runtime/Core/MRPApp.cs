@@ -1,6 +1,5 @@
 // Núcleo de la app Fase 0: arranque, menú, y entrada/salida de cada modo VR.
 using System.Collections;
-using Google.XR.Cardboard;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -121,12 +120,10 @@ namespace MRP.Runtime
 
             if (mode == AppMode.A || mode == AppMode.P)
             {
-                if (!XRProviders.StartCardboard()) error = XRProviders.LastError;
-                else
                 {
-                    var rig = m_ModeRoot.AddComponent<CardboardRig>();
-                    rig.Init(null, mode == AppMode.P);
-                    rig.CloseRequested += ReturnToMenu;
+                    // Sin proveedor XR: estéreo propio + sensor de Android (ver StereoRig.InitPhone).
+                    var rig = m_ModeRoot.AddComponent<StereoRig>();
+                    rig.InitPhone(mode == AppMode.P);
                     m_Rig = rig;
                     if (mode == AppMode.P)
                     {
@@ -198,9 +195,9 @@ namespace MRP.Runtime
             var kb = Keyboard.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame) { Debug.Log("[MRP] Botón atrás de Android"); ReturnToMenu(); return; }
 
-            if (Mode == AppMode.B)
+            if (Mode != AppMode.C)
             {
-                // Modo B: toque corto = pulsar lo que miras (o recentrar); toque largo (1.2 s) = menú.
+                // Modos A, A+cámara y B: toque corto = pulsar lo que miras (o recentrar); toque largo (1.2 s) = menú.
                 var ts = Touchscreen.current;
                 if (ts == null) return;
                 var t = ts.primaryTouch;
@@ -215,7 +212,7 @@ namespace MRP.Runtime
             else
             {
                 // Modos A/C: el gatillo de Cardboard (toque en pantalla) pulsa lo que miras o recentra.
-                if (Api.IsTriggerPressed && !m_Gaze.ClickNow()) m_Rig.Recenter();
+                if (Google.XR.Cardboard.Api.IsTriggerPressed && !m_Gaze.ClickNow()) m_Rig.Recenter();
             }
         }
 

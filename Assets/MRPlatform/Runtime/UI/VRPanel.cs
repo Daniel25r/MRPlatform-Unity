@@ -76,7 +76,7 @@ namespace MRP.Runtime
             Btn("Prueba", x0 + dx * 2, y, w, ShowTest);
             Btn("Calibrar", x0 + dx * 3, y, w, ShowCalib);
             Btn("Calidad", x0 + dx * 4, y, w, ShowQuality);
-            var walkRig = Rig as CardboardRig;
+            var walkRig = Rig;
             if (walkRig != null && walkRig.Walk != null)
             {
                 GazeButton wb = null;
@@ -92,7 +92,7 @@ namespace MRP.Runtime
             UpdateHud();
         }
 
-        static string WalkLabel(CardboardRig r) => r.Walk.Enabled ? "Caminar: SÍ" : "Caminar: no";
+        static string WalkLabel(VRRig r) => r.Walk.Enabled ? "Caminar: SÍ" : "Caminar: no";
 
         void UpdateHud()
         {

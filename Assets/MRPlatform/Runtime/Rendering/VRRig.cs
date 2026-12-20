@@ -16,6 +16,8 @@ namespace MRP.Runtime
         /// <summary>¿Se puede aplicar la calibración en vivo en este modo?</summary>
         public virtual bool SupportsLiveCalibration => false;
         public virtual void ApplyCalibration() { }
+        /// <summary>Caminar en el sitio (solo en modos 3DoF con mundo virtual). null si no hay.</summary>
+        public WalkInPlace Walk { get; protected set; }
 
         protected static void PlaceTrackingSpace(Transform space, Transform head)
         {
