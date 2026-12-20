@@ -1,0 +1,93 @@
+# Compila el APK de MR Platform en los servidores de GitHub (GameCI + Unity en Docker).
+# Requiere tres secrets del repositorio: UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD.
+# Cómo obtenerlos: docs/GITHUB_APK.md
+name: Compilar APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UNITY_VERSION: 6000.0.58f2
+
+jobs:
+  apk:
+    name: APK Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Comprobar que existen los secrets de Unity
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          missing=""
+          for v in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Faltan secrets del repositorio:$missing. Sigue docs/GITHUB_APK.md."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      # Pruebas de la matemática (lentes, parámetros del visor, fusión) sin Unity.
+      - name: Pruebas unitarias (dotnet)
+        run: dotnet test tools/mathtests --nologo
+
+      # Android + Unity necesitan mucho disco; el runner trae poco libre.
+      - name: Liberar espacio en disco
+        uses: jlumbroso/free-disk-space@v2.0.0
+
+      - uses: actions/cache@v6
+        with:
+          path: Library
+          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-
+
+      # Arranque 1 de Unity: configura el proyecto (Android, URP, XR, Gradle, escena) y guarda.
+      - name: Configurar proyecto (Unity)
+        uses: game-ci/unity-builder@v6
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: Android
+          buildMethod: MRP.EditorTools.MRPCI.Configure
+          versioning: None
+          allowDirtyBuild: true
+
+      # Arranque 2: comprueba la configuración y compila el APK.
+      - name: Compilar APK (Unity)
+        uses: game-ci/unity-builder@v6
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: Android
+          buildMethod: MRP.EditorTools.MRPCI.Build
+          buildName: MRPlatform_Fase0
+          versioning: None
+          allowDirtyBuild: true
+
+      - name: Subir APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: MRPlatform_Fase0_APK
+          path: |
+            build/Android/*.apk
+            Builds/ultimo_build.txt
+          if-no-files-found: error
+          retention-days: 30

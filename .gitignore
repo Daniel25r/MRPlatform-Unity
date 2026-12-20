@@ -1,0 +1,12 @@
+Library/
+Temp/
+Obj/
+Logs/
+UserSettings/
+Builds/
+build/
+*.csproj
+!tools/mathtests/MathTests.csproj
+*.sln
+tools/mathtests/bin/
+tools/mathtests/obj/
